@@ -132,5 +132,7 @@ lettre = { version = "0.11", features = ["tokio1-native-tls", "builder", "smtp-t
 redis = { version = "0.27", features = ["tokio-comp", "aio"] }
 
 # WASM runtime
-wasmtime = { version = "42", default-features = false, features = ["cranelift", "runtime"] }
+# 36.x is the wasmtime LTS line: it carries the security fixes and still builds
+# on our MSRV (wasmtime >= 48 requires Rust 1.95+).
+wasmtime = { version = "36.0.21", default-features = false, features = ["cranelift", "runtime"] }
 wat = "1"
