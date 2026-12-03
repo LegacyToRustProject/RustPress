@@ -79,7 +79,8 @@ jobs:
       - run: cargo install cargo-audit --locked
       # RUSTSEC-2023-0071: rsa Marvin Attack — no upstream fix available (transitive dep)
       # RUSTSEC-2024-0436: paste unmaintained — transitive via thirtyfour/rav1e, no exploit
-      - run: cargo audit --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2024-0436
+      # RUSTSEC-2026-0459: libsqlite3-sys — only in Cargo.lock via sqlx's optional sqlite backend, never compiled (see audit.toml)
+      - run: cargo audit --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2024-0436 --ignore RUSTSEC-2026-0459
 
   release:
     name: Release Build
