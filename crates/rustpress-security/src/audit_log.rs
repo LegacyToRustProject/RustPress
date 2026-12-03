@@ -184,12 +184,7 @@ impl AuditLog {
     }
 
     /// Log a login failure event with user-agent.
-    pub fn log_login_failure_with_ua(
-        &self,
-        ip: &str,
-        username: &str,
-        user_agent: Option<&str>,
-    ) {
+    pub fn log_login_failure_with_ua(&self, ip: &str, username: &str, user_agent: Option<&str>) {
         self.log(AuditEntry {
             timestamp: now_unix(),
             event_type: AuditEventType::LoginFailure,

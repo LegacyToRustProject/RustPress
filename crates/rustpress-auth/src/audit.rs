@@ -46,10 +46,7 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].event_type, AuditEventType::LoginSuccess);
         assert_eq!(entries[0].username, Some("admin".to_string()));
-        assert_eq!(
-            entries[0].user_agent,
-            Some("Mozilla/5.0".to_string())
-        );
+        assert_eq!(entries[0].user_agent, Some("Mozilla/5.0".to_string()));
     }
 
     #[test]
@@ -61,10 +58,7 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].event_type, AuditEventType::LoginFailure);
         assert_eq!(entries[0].username, Some("hacker".to_string()));
-        assert_eq!(
-            entries[0].user_agent,
-            Some("curl/7.68.0".to_string())
-        );
+        assert_eq!(entries[0].user_agent, Some("curl/7.68.0".to_string()));
     }
 
     #[test]
@@ -79,7 +73,10 @@ mod tests {
     #[test]
     fn test_extract_client_ip_x_forwarded_for() {
         let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", "203.0.113.50, 70.41.3.18".parse().unwrap());
+        headers.insert(
+            "x-forwarded-for",
+            "203.0.113.50, 70.41.3.18".parse().unwrap(),
+        );
 
         assert_eq!(extract_client_ip(&headers), "203.0.113.50");
     }

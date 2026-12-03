@@ -135,33 +135,48 @@ async fn is_spam(
         .flatten();
 
     if let Some(opt) = disallowed {
-        let content_lower = content.to_lowercase();
-        let name_lower = author_name.to_lowercase();
-        let email_lower = author_email.to_lowercase();
-        let url_lower = author_url.to_lowercase();
-
-        for word in opt.option_value.lines() {
-            let word = word.trim().to_lowercase();
-            if word.is_empty() {
-                continue;
-            }
-            if content_lower.contains(&word)
-                || name_lower.contains(&word)
-                || email_lower.contains(&word)
-                || url_lower.contains(&word)
-            {
-                return true;
-            }
+        if matches_disallowed_keys(
+            &opt.option_value,
+            content,
+            author_name,
+            author_email,
+            author_url,
+        ) {
+            return true;
         }
     }
 
     // Rule 2: Too many URLs in content
-    let url_count = content.matches("http://").count() + content.matches("https://").count();
-    if url_count >= SPAM_URL_THRESHOLD {
-        return true;
-    }
+    has_too_many_urls(content)
+}
 
-    false
+/// Returns `true` if any non-empty line of `disallowed_keys` occurs
+/// (case-insensitively) in the comment content or author fields.
+fn matches_disallowed_keys(
+    disallowed_keys: &str,
+    content: &str,
+    author_name: &str,
+    author_email: &str,
+    author_url: &str,
+) -> bool {
+    let fields = [
+        content.to_lowercase(),
+        author_name.to_lowercase(),
+        author_email.to_lowercase(),
+        author_url.to_lowercase(),
+    ];
+
+    disallowed_keys
+        .lines()
+        .map(|word| word.trim().to_lowercase())
+        .filter(|word| !word.is_empty())
+        .any(|word| fields.iter().any(|field| field.contains(&word)))
+}
+
+/// Returns `true` if the content contains `SPAM_URL_THRESHOLD` or more URLs.
+fn has_too_many_urls(content: &str) -> bool {
+    let url_count = content.matches("http://").count() + content.matches("https://").count();
+    url_count >= SPAM_URL_THRESHOLD
 }
 
 fn build_comment(c: wp_comments::Model, site_url: &str) -> WpComment {
@@ -531,45 +546,10 @@ async fn update_comment_count(db: &sea_orm::DatabaseConnection, post_id: u64) {
 mod tests {
     use super::*;
 
-    /// Helper: count URL occurrences and check threshold (mirrors is_spam rule 2)
-    fn is_spam_by_url_count(content: &str) -> bool {
-        let url_count = content.matches("http://").count() + content.matches("https://").count();
-        url_count >= SPAM_URL_THRESHOLD
-    }
-
-    /// Helper: check content against a newline-separated disallowed word list
-    fn is_spam_by_disallowed_keys(
-        disallowed_keys: &str,
-        content: &str,
-        author_name: &str,
-        author_email: &str,
-        author_url: &str,
-    ) -> bool {
-        let content_lower = content.to_lowercase();
-        let name_lower = author_name.to_lowercase();
-        let email_lower = author_email.to_lowercase();
-        let url_lower = author_url.to_lowercase();
-
-        for word in disallowed_keys.lines() {
-            let word = word.trim().to_lowercase();
-            if word.is_empty() {
-                continue;
-            }
-            if content_lower.contains(&word)
-                || name_lower.contains(&word)
-                || email_lower.contains(&word)
-                || url_lower.contains(&word)
-            {
-                return true;
-            }
-        }
-        false
-    }
-
     #[test]
     fn test_spam_disallowed_keyword_in_content() {
         let keys = "viagra\ncasino\nfree money";
-        assert!(is_spam_by_disallowed_keys(
+        assert!(matches_disallowed_keys(
             keys,
             "Buy cheap viagra now!",
             "John",
@@ -581,7 +561,7 @@ mod tests {
     #[test]
     fn test_spam_disallowed_keyword_in_author_email() {
         let keys = "spam.example.com";
-        assert!(is_spam_by_disallowed_keys(
+        assert!(matches_disallowed_keys(
             keys,
             "Nice post!",
             "Spammer",
@@ -593,7 +573,7 @@ mod tests {
     #[test]
     fn test_spam_disallowed_keyword_in_author_name() {
         let keys = "spambot";
-        assert!(is_spam_by_disallowed_keys(
+        assert!(matches_disallowed_keys(
             keys,
             "Nice article",
             "SpamBot3000",
@@ -605,7 +585,7 @@ mod tests {
     #[test]
     fn test_spam_disallowed_keyword_case_insensitive() {
         let keys = "VIAGRA";
-        assert!(is_spam_by_disallowed_keys(
+        assert!(matches_disallowed_keys(
             keys,
             "buy Viagra online",
             "John",
@@ -618,14 +598,14 @@ mod tests {
     fn test_spam_disallowed_empty_lines_ignored() {
         let keys = "\n\n  \nviagra\n  \n";
         // Empty lines should not match everything
-        assert!(!is_spam_by_disallowed_keys(
+        assert!(!matches_disallowed_keys(
             keys,
             "Great post!",
             "John",
             "john@example.com",
             ""
         ));
-        assert!(is_spam_by_disallowed_keys(
+        assert!(matches_disallowed_keys(
             keys,
             "buy viagra",
             "John",
@@ -637,25 +617,25 @@ mod tests {
     #[test]
     fn test_spam_too_many_urls() {
         let content = "Check out https://a.com and https://b.com and https://c.com for deals!";
-        assert!(is_spam_by_url_count(content));
+        assert!(has_too_many_urls(content));
     }
 
     #[test]
     fn test_spam_mixed_http_https_urls() {
         let content = "Visit http://a.com, https://b.com, http://c.com now";
-        assert!(is_spam_by_url_count(content));
+        assert!(has_too_many_urls(content));
     }
 
     #[test]
     fn test_not_spam_few_urls() {
         let content = "See https://example.com and https://rust-lang.org";
-        assert!(!is_spam_by_url_count(content));
+        assert!(!has_too_many_urls(content));
     }
 
     #[test]
     fn test_not_spam_no_urls() {
         let content = "This is a perfectly normal comment.";
-        assert!(!is_spam_by_url_count(content));
+        assert!(!has_too_many_urls(content));
     }
 
     #[test]
@@ -666,8 +646,8 @@ mod tests {
         let email = "alice@example.com";
         let url = "https://alice.dev";
 
-        assert!(!is_spam_by_disallowed_keys(keys, content, name, email, url));
-        assert!(!is_spam_by_url_count(content));
+        assert!(!matches_disallowed_keys(keys, content, name, email, url));
+        assert!(!has_too_many_urls(content));
     }
 
     #[test]
