@@ -3810,6 +3810,7 @@ dependencies = [
  "moka",
  "rustpress-core",
  "rustpress-db",
+ "rustpress-security",
  "sea-orm",
  "serde",
  "serde_json",
