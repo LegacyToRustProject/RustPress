@@ -158,6 +158,47 @@ async fn main() -> Result<()> {
     i18n::register_tera_i18n_functions(theme_engine.tera_mut(), &translations);
     let theme_engine = Arc::new(RwLock::new(theme_engine));
 
+    // Initialize asset manager and enqueue the active theme's stylesheet.
+    // This runs once at startup — equivalent to a theme's functions.php
+    // calling wp_enqueue_style() on the 'wp_enqueue_scripts' action.
+    let asset_manager = Arc::new(rustpress_themes::AssetManager::new());
+    {
+        // Only the classic themes rely on `{{ wp_head }}` for their stylesheet.
+        // The block themes (TT19–TT25) link it directly in base.html, in the
+        // exact position WordPress emits it; enqueueing it here as well would
+        // load a second stylesheet at the end of <head> and change rendering.
+        if matches!(active_theme.as_str(), "twentyseventeen" | "twentysixteen") {
+            let theme_style_url = format!("/wp-content/themes/{}/style.css", active_theme);
+            asset_manager.enqueue_style(
+                "theme-style",
+                &theme_style_url,
+                &[],
+                env!("CARGO_PKG_VERSION"),
+                "all",
+            );
+            info!(theme = %active_theme, url = %theme_style_url, "theme stylesheet enqueued");
+        }
+
+        // Enqueue theme-specific additional assets.
+        if active_theme == "twentyseventeen" {
+            let base = format!("/wp-content/themes/{active_theme}");
+            asset_manager.enqueue_style(
+                "twentyseventeen-block-style",
+                &format!("{base}/assets/css/blocks.css"),
+                &["theme-style"],
+                env!("CARGO_PKG_VERSION"),
+                "all",
+            );
+            asset_manager.enqueue_style(
+                "twentyseventeen-fonts",
+                &format!("{base}/assets/fonts/font-libre-franklin.css"),
+                &[],
+                env!("CARGO_PKG_VERSION"),
+                "all",
+            );
+        }
+    }
+
     // Initialize admin template engine
     let mut admin_tera = templates::init_admin_tera("templates/admin")
         .expect("Failed to initialize admin templates");
@@ -351,6 +392,7 @@ async fn main() -> Result<()> {
         plugin_registry,
         site_url: site_url.clone(),
         theme_engine,
+        asset_manager,
         admin_tera,
         translations,
         nonces: Arc::new(NonceManager::new(&config.jwt_secret)),
