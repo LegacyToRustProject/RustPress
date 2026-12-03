@@ -577,6 +577,7 @@ async fn login_page_dispatch(
 
 async fn login_post_dispatch(
     State(state): State<Arc<AppState>>,
+    client_ip: Option<Extension<crate::client_ip::ClientIp>>,
     headers: HeaderMap,
     Query(params): Query<LoginQuery>,
     form_bytes: axum::body::Bytes,
@@ -643,7 +644,13 @@ async fn login_post_dispatch(
                     return render_admin(&state, "admin/login.html", &ctx).into_response();
                 }
             };
-            login_submit(State(state), headers, form).await
+            login_submit(
+                State(state),
+                client_ip.map(|Extension(ip)| ip),
+                headers,
+                form,
+            )
+            .await
         }
     }
 }
@@ -652,11 +659,20 @@ async fn login_post_dispatch(
 
 async fn login_submit(
     State(state): State<Arc<AppState>>,
+    client_ip: Option<crate::client_ip::ClientIp>,
     headers: HeaderMap,
     form: LoginForm,
 ) -> Response {
-    // Extract client IP from request headers for audit logging
-    let client_ip = extract_client_ip_from_headers(&headers);
+    // Client IP as resolved by the `resolve_client_ip` middleware (peer address,
+    // or forwarding headers only when the peer is a trusted proxy). It keys the
+    // login lockout, so it must not be taken from client-controlled headers.
+    let parsed_ip: std::net::IpAddr = client_ip
+        .map(|ip| ip.0)
+        .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+    let client_ip = match client_ip {
+        Some(ip) => ip.0.to_string(),
+        None => "unknown".to_string(),
+    };
 
     // Extract User-Agent for audit logging
     let user_agent = headers
@@ -664,10 +680,6 @@ async fn login_submit(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
 
-    // Parse client IP for rate limiting (atomic check via check_and_record on failure paths)
-    let parsed_ip: std::net::IpAddr = client_ip
-        .parse()
-        .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::new(0, 0, 0, 0)));
     // Fast-path: skip credential checks for already-locked IPs.
     // The authoritative atomic check happens in check_and_record() on failure paths.
     if state.login_tracker.is_locked(&parsed_ip) {
@@ -4593,21 +4605,6 @@ async fn media_upload(
                 .into_response()
         }
     }
-}
-
-/// Extract client IP from headers (X-Forwarded-For → X-Real-IP → "unknown").
-fn extract_client_ip_from_headers(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or("unknown").trim().to_string())
-        .or_else(|| {
-            headers
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string())
-        })
-        .unwrap_or_else(|| "unknown".to_string())
 }
 
 // --- POST /wp-admin/post.php and /wp-admin/post-new.php ---

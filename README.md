@@ -211,6 +211,17 @@ DATABASE_URL=mysql://user:pass@localhost:3306/wordpress
 SKIP_MIGRATIONS=true
 ```
 
+### Running Behind a Reverse Proxy
+
+RustPress keys rate limiting, login lockout and the audit log on the client IP. `X-Forwarded-For` and `X-Real-IP` are only believed when the request comes from a proxy listed in `TRUSTED_PROXIES`; from any other peer they are ignored, so a client cannot pick its own address.
+
+```env
+# Comma-separated IPs or CIDR ranges of your reverse proxies
+TRUSTED_PROXIES=127.0.0.1,172.16.0.0/12
+```
+
+If unset, only loopback (a proxy on the same host) is trusted. If your proxy runs elsewhere and is not listed, every visitor appears to come from the proxy's address and shares one rate-limit and lockout bucket.
+
 ---
 
 ## Features

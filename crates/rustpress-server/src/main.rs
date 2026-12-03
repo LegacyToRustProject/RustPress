@@ -6,6 +6,7 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 mod admin;
+pub mod client_ip;
 mod config;
 mod error;
 pub mod i18n;
@@ -596,6 +597,7 @@ async fn main() -> Result<()> {
     // 4. CORS — cross-origin policy
     // 5. Security headers — defense-in-depth headers
     // 6. ETag + compression — performance
+    let trusted_proxies = Arc::new(client_ip::TrustedProxies::from_env());
     app = app
         .layer(axum::middleware::from_fn(middleware::block_sensitive_files))
         .layer(axum::middleware::from_fn_with_state(
@@ -612,7 +614,13 @@ async fn main() -> Result<()> {
         ))
         .layer(axum::middleware::from_fn(middleware::security_headers))
         .layer(axum::middleware::from_fn(middleware::etag_headers))
-        .layer(tower_http::compression::CompressionLayer::new());
+        .layer(tower_http::compression::CompressionLayer::new())
+        // Outermost: resolve the client IP once (peer address + trusted-proxy
+        // headers) so every layer below sees the same, non-spoofable value.
+        .layer(axum::middleware::from_fn_with_state(
+            trusted_proxies,
+            client_ip::resolve_client_ip,
+        ));
 
     // Apply multisite middleware (only if multisite is enabled)
     if multisite_enabled {
@@ -636,9 +644,13 @@ async fn main() -> Result<()> {
     info!("  Health: http://{}/health", addr);
     info!("  Shop:   http://{}/shop", addr);
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    // ConnectInfo exposes the TCP peer address, which client IP resolution needs.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     Ok(())
 }

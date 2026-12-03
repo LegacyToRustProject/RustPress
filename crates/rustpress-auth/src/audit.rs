@@ -1,27 +1,12 @@
 //! Login audit helpers for the auth crate.
 //!
 //! Provides utility functions for extracting audit-relevant data from HTTP
-//! headers and re-exports the core audit types from `rustpress-security`.
+//! headers; the core audit types live in `rustpress-security`.
+//!
+//! The client IP is deliberately not derived here: request headers alone
+//! cannot be trusted for it. See the `client_ip` module in `rustpress-server`.
 
 use axum::http::HeaderMap;
-
-/// Extract the client IP from request headers.
-///
-/// Checks `X-Forwarded-For` (first IP in comma-separated list), then
-/// `X-Real-IP`, falling back to `"unknown"`.
-pub fn extract_client_ip(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or("unknown").trim().to_string())
-        .or_else(|| {
-            headers
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string())
-        })
-        .unwrap_or_else(|| "unknown".to_string())
-}
 
 /// Extract the User-Agent string from request headers.
 pub fn extract_user_agent(headers: &HeaderMap) -> Option<String> {
@@ -68,40 +53,6 @@ mod tests {
 
         let entries = log.login_events(10);
         assert_eq!(entries[0].ip_address, "203.0.113.42");
-    }
-
-    #[test]
-    fn test_extract_client_ip_x_forwarded_for() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "x-forwarded-for",
-            "203.0.113.50, 70.41.3.18".parse().unwrap(),
-        );
-
-        assert_eq!(extract_client_ip(&headers), "203.0.113.50");
-    }
-
-    #[test]
-    fn test_extract_client_ip_x_real_ip() {
-        let mut headers = HeaderMap::new();
-        headers.insert("x-real-ip", "198.51.100.1".parse().unwrap());
-
-        assert_eq!(extract_client_ip(&headers), "198.51.100.1");
-    }
-
-    #[test]
-    fn test_extract_client_ip_no_header() {
-        let headers = HeaderMap::new();
-        assert_eq!(extract_client_ip(&headers), "unknown");
-    }
-
-    #[test]
-    fn test_extract_client_ip_forwarded_for_takes_priority() {
-        let mut headers = HeaderMap::new();
-        headers.insert("x-forwarded-for", "1.2.3.4".parse().unwrap());
-        headers.insert("x-real-ip", "5.6.7.8".parse().unwrap());
-
-        assert_eq!(extract_client_ip(&headers), "1.2.3.4");
     }
 
     #[test]
