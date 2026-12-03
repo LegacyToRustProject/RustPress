@@ -134,8 +134,8 @@ async fn build_base_context(state: &AppState) -> tera::Context {
 
     // Render enqueued styles + header scripts into {{ wp_head }}.
     // Render footer scripts into {{ wp_footer }}.
-    let wp_head_html = state.asset_manager.render_head_styles()
-        + &state.asset_manager.render_head_scripts();
+    let wp_head_html =
+        state.asset_manager.render_head_styles() + &state.asset_manager.render_head_scripts();
     let wp_footer_html = state.asset_manager.render_footer_scripts();
     ctx.insert("wp_head", &wp_head_html);
     ctx.insert("wp_footer", &wp_footer_html);

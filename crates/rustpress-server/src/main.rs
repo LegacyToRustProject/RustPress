@@ -163,18 +163,21 @@ async fn main() -> Result<()> {
     // calling wp_enqueue_style() on the 'wp_enqueue_scripts' action.
     let asset_manager = Arc::new(rustpress_themes::AssetManager::new());
     {
-        let theme_style_url = format!(
-            "/wp-content/themes/{}/style.css",
-            active_theme
-        );
-        asset_manager.enqueue_style(
-            "theme-style",
-            &theme_style_url,
-            &[],
-            env!("CARGO_PKG_VERSION"),
-            "all",
-        );
-        info!(theme = %active_theme, url = %theme_style_url, "theme stylesheet enqueued");
+        // Only the classic themes rely on `{{ wp_head }}` for their stylesheet.
+        // The block themes (TT19–TT25) link it directly in base.html, in the
+        // exact position WordPress emits it; enqueueing it here as well would
+        // load a second stylesheet at the end of <head> and change rendering.
+        if matches!(active_theme.as_str(), "twentyseventeen" | "twentysixteen") {
+            let theme_style_url = format!("/wp-content/themes/{}/style.css", active_theme);
+            asset_manager.enqueue_style(
+                "theme-style",
+                &theme_style_url,
+                &[],
+                env!("CARGO_PKG_VERSION"),
+                "all",
+            );
+            info!(theme = %active_theme, url = %theme_style_url, "theme stylesheet enqueued");
+        }
 
         // Enqueue theme-specific additional assets.
         match active_theme.as_str() {
