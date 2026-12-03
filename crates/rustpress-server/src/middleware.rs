@@ -682,23 +682,18 @@ pub async fn csrf_nonce_check(
     next.run(request).await
 }
 
-/// Extract the client IP address from the request.
+/// The client IP address for the request, as a string.
 ///
-/// Checks X-Forwarded-For first (for reverse proxy setups), falls back to
-/// X-Real-IP, then to the peer address.
+/// Reads the [`ClientIp`](crate::client_ip::ClientIp) extension set by
+/// `client_ip::resolve_client_ip`, which only honours `X-Forwarded-For` /
+/// `X-Real-IP` when the request came through a trusted proxy. Request headers
+/// are never consulted here, so a client cannot choose its own address.
+/// Returns `"unknown"` when the extension is absent.
 pub fn extract_client_ip(request: &Request) -> String {
     request
-        .headers()
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(',').next().unwrap_or("unknown").trim().to_string())
-        .or_else(|| {
-            request
-                .headers()
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string())
-        })
+        .extensions()
+        .get::<crate::client_ip::ClientIp>()
+        .map(|ip| ip.0.to_string())
         .unwrap_or_else(|| "unknown".to_string())
 }
 
